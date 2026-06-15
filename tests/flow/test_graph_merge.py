@@ -777,3 +777,18 @@ class testGraphMergeFlow():
         self.env.assertEquals(edge.properties['created'], True)
         self.env.assertEquals(edge.properties['matched'], True)
 
+    def test38_merge_with_limit_zero_still_creates_node(self):
+        # When LIMIT 0 is applied above a MERGE operation, the node creation
+        # must still occur even though zero records are emitted.
+        # The LIMIT clause should only suppress record emission, not write side effects.
+        self.graph.delete()
+
+        q = "UNWIND [0] AS a OPTIONAL MATCH (n) MERGE (x) RETURN 1 ORDER BY n LIMIT 0"
+        result = self.graph.query(q)
+
+        # LIMIT 0 means zero result rows are returned
+        self.env.assertEquals(len(result.result_set), 0)
+
+        # but the MERGE must still have created exactly one node
+        self.env.assertEquals(result.nodes_created, 1)
+

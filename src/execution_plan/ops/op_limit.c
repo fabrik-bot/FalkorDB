@@ -8,6 +8,7 @@
 #include "../../RG.h"
 #include "../../errors/errors.h"
 #include "../../arithmetic/arithmetic_expression.h"
+#include "../execution_plan_build/execution_plan_util.h"
 
 // forward declarations
 static Record LimitConsume(OpBase *opBase);
@@ -69,7 +70,23 @@ static Record LimitConsume
 	OpLimit *op = (OpLimit *)opBase;
 
 	// have we reached our limit?
-	if(op->consumed >= op->limit) return NULL;
+	if(op->consumed >= op->limit) {
+		// if the child has never been consumed and the child subtree contains a
+		// writer operation (e.g. MERGE, CREATE), drain the child so that write
+		// side effects (node/edge creation) still take place even when LIMIT 0
+		// prevents any record from being emitted
+		if(op->consumed == 0) {
+			OpBase *child = op->op.children[0];
+			if(ExecutionPlan_LocateOpMatchingTypes(child, MODIFYING_OPERATIONS,
+						MODIFYING_OP_COUNT, NULL) != NULL) {
+				Record r;
+				while((r = OpBase_Consume(child)) != NULL) {
+					OpBase_DeleteRecord(&r);
+				}
+			}
+		}
+		return NULL;
+	}
 
 	// consume a single record.
 	op->consumed++;
