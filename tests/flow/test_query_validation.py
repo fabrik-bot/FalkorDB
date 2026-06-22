@@ -698,3 +698,32 @@ class testQueryValidationFlow(FlowTestsBase):
 
         q = "OPTIONAL MATCH (a) RETURN a UNION MATCH (a) RETURN a"
         self.graph.query(q)
+
+    # Pattern paths nested inside function calls within inlined map properties
+    # should be valid, not rejected as "unhandled type".
+    def test46_nested_function_call_in_inlined_properties(self):
+        # The core bug: a size() call wrapping a pattern comprehension inside
+        # a relationship's inline property map must not trigger the
+        # "Encountered unhandled type in inlined properties" error.
+        query = "MATCH ()-[{k:size([(a)-[{k:1}]-()|a.k])}]-() RETURN 1"
+        result = self.graph.query(query)
+        self.env.assertEqual(result.result_set, [])
+
+        # Same pattern on a node instead of an edge.
+        query = "MATCH ({k:size([(a)-[{k:1}]-()|a.k])}) RETURN 1"
+        result = self.graph.query(query)
+        self.env.assertEqual(result.result_set, [])
+
+        # Pattern comprehension (not wrapped in a function) as a property
+        # value is also valid — [(a)-[]-()|a.k] returns a list, not a path.
+        query = "MATCH ()-[{k:[(a)-[{k:1}]-()|a.k]}]-() RETURN 1"
+        result = self.graph.query(query)
+        self.env.assertEqual(result.result_set, [])
+
+        # A bare pattern path as a property value must still be rejected.
+        query = "MATCH (a {prop: ()-[]->()}) RETURN a"
+        try:
+            self.graph.query(query)
+            assert(False)
+        except redis.exceptions.ResponseError as e:
+            assert("Encountered unhandled type" in str(e))

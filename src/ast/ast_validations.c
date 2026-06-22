@@ -794,12 +794,11 @@ static AST_Validation _ValidateInlinedProperties
 	uint prop_count = cypher_ast_map_nentries(props);
 	for(uint i = 0; i < prop_count; i++) {
 		const cypher_astnode_t *prop_val = cypher_ast_map_get_value(props, i);
-		const cypher_astnode_t **patterns = AST_GetTypedNodes(prop_val, CYPHER_AST_PATTERN_PATH);
-		uint patterns_count = arr_len(patterns);
-		arr_free(patterns);
-		if(patterns_count > 0) {
-			// encountered query of the form
-			// MATCH (a {prop: ()-[]->()}) RETURN a
+		// only reject pattern paths that are directly the property value,
+		// e.g. MATCH (a {prop: ()-[]->()}) RETURN a
+		// pattern paths nested inside function calls or comprehensions such as
+		// MATCH ()-[{k:size([(a)-[{k:1}]-()|a.k])}]-() RETURN 1 are valid
+		if(cypher_astnode_type(prop_val) == CYPHER_AST_PATTERN_PATH) {
 			ErrorCtx_SetError(EMSG_UNHANDLED_TYPE_INLINE_PROPERTIES);
 			return AST_INVALID;
 		}
